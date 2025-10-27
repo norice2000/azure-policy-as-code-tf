@@ -1,0 +1,189 @@
+.PHONY: help init plan apply destroy check-compliance trigger-scan remediate enable-enforcement list-exemptions check-expiring-exemptions review-exemptions enable-exemptions disable-exemptions
+
+# Default target
+help:
+	@echo "════════════════════════════════════════════════════════════════════════════"
+	@echo "                 Azure Policy as Code - Makefile Commands                   "
+	@echo "════════════════════════════════════════════════════════════════════════════"
+	@echo ""
+	@echo "Setup Commands:"
+	@echo "  make init                     - Initialize Terraform"
+	@echo "  make plan                     - Show Terraform plan"
+	@echo "  make apply                    - Deploy policies (audit mode)"
+	@echo "  make destroy                  - Remove all resources"
+	@echo ""
+	@echo "Policy Testing Commands:"
+	@echo "  make check-compliance         - Check policy compliance status"
+	@echo "  make trigger-scan             - Trigger policy compliance scan"
+	@echo "  make remediate                - Create remediation task"
+	@echo ""
+	@echo "Exemption Management Commands:"
+	@echo "  make list-exemptions          - List all policy exemptions"
+	@echo "  make check-expiring-exemptions - Find exemptions expiring soon"
+	@echo "  make review-exemptions        - Generate exemption review report"
+	@echo "  make enable-exemptions        - Enable exemptions in deployment"
+	@echo "  make disable-exemptions       - Disable exemptions in deployment"
+	@echo ""
+	@echo "Production Commands:"
+	@echo "  make enable-enforcement       - Enable policy enforcement mode"
+	@echo ""
+	@echo "For detailed instructions, see:"
+	@echo "  • POLICY_MANAGEMENT.md - Complete policy guide"
+	@echo "  • EXEMPTIONS.md - Exemption management guide"
+	@echo ""
+
+init:
+	@echo "Initializing Terraform..."
+	terraform init
+
+plan:
+	@echo "Creating Terraform plan..."
+	terraform plan
+
+apply:
+	@echo "Deploying policies in AUDIT mode..."
+	terraform apply
+
+destroy:
+	@echo "⚠️  Warning: This will remove all policy resources"
+	@read -p "Are you sure? (y/n): " confirm; \
+	if [ "$$confirm" = "y" ]; then \
+		terraform destroy; \
+	else \
+		echo "Cancelled."; \
+	fi
+
+check-compliance:
+	@echo "Checking policy compliance status..."
+	@echo ""
+	@az policy state list \
+		--resource-group testresgroup01 \
+		--output table || echo "No compliance data available yet. Wait 10-15 minutes after deployment."
+
+trigger-scan:
+	@echo "Triggering policy compliance scan..."
+	@az policy state trigger-scan --resource-group testresgroup01
+	@echo "✓ Scan initiated. Results will be available in a few minutes."
+
+remediate:
+	@echo "Creating remediation task..."
+	@az policy remediation create \
+		--name "remediate-$$(date +%s)" \
+		--policy-assignment "test-functionapp-ip-restrictions" \
+		--resource-group testresgroup01 \
+		--resource-discovery-mode ReEvaluateCompliance
+	@echo "✓ Remediation task created."
+
+enable-enforcement:
+	@echo "⚠️  Warning: This will enable ENFORCEMENT mode"
+	@echo "Policy will actively block non-compliant resources"
+	@read -p "Are you sure you want to enable enforcement? (y/n): " confirm; \
+	if [ "$$confirm" = "y" ]; then \
+		terraform apply -var="enable_enforcement=true"; \
+	else \
+		echo "Cancelled."; \
+	fi
+
+# Exemption Management Commands
+
+list-exemptions:
+	@echo "Listing all policy exemptions..."
+	@echo ""
+	@az policy exemption list \
+		--resource-group testresgroup01 \
+		--output table 2>/dev/null || echo "No exemptions found or exemptions not enabled."
+	@echo ""
+	@echo "To see detailed information about a specific exemption:"
+	@echo "  az policy exemption show --name <exemption-name> --resource-group testresgroup01"
+
+check-expiring-exemptions:
+	@echo "Checking for exemptions expiring within 90 days..."
+	@echo ""
+	@END_DATE=$$(date -u -d "+90 days" +"%Y-%m-%dT%H:%M:%SZ" 2>/dev/null || date -u -v+90d +"%Y-%m-%dT%H:%M:%SZ"); \
+	az policy exemption list \
+		--resource-group testresgroup01 \
+		--query "[?properties.expiresOn!=null && properties.expiresOn<'$$END_DATE'].{Name:name, Expires:properties.expiresOn, Category:properties.exemptionCategory, DisplayName:properties.displayName}" \
+		--output table 2>/dev/null || echo "No expiring exemptions found or exemptions not enabled."
+
+review-exemptions:
+	@echo "Generating exemption review report..."
+	@echo ""
+	@echo "════════════════════════════════════════════════════════════════════════════"
+	@echo "                     Policy Exemption Review Report                         "
+	@echo "                     Generated: $$(date)"
+	@echo "════════════════════════════════════════════════════════════════════════════"
+	@echo ""
+	@echo "📊 Exemption Summary:"
+	@echo "────────────────────────────────────────────────────────────────────────────"
+	@az policy exemption list --resource-group testresgroup01 --query "length(@)" 2>/dev/null || echo "0"
+	@echo " total exemptions"
+	@echo ""
+	@echo "📋 By Category:"
+	@echo "────────────────────────────────────────────────────────────────────────────"
+	@az policy exemption list \
+		--resource-group testresgroup01 \
+		--query "group_by(@, &properties.exemptionCategory)" \
+		--output table 2>/dev/null || echo "No exemptions"
+	@echo ""
+	@echo "⏰ Expiring Soon (within 90 days):"
+	@echo "────────────────────────────────────────────────────────────────────────────"
+	@make check-expiring-exemptions
+	@echo ""
+	@echo "💾 Permanent Exemptions (no expiration):"
+	@echo "────────────────────────────────────────────────────────────────────────────"
+	@az policy exemption list \
+		--resource-group testresgroup01 \
+		--query "[?properties.expiresOn==null].{Name:name, Category:properties.exemptionCategory, DisplayName:properties.displayName}" \
+		--output table 2>/dev/null || echo "No permanent exemptions"
+	@echo ""
+	@echo "📝 Review Actions:"
+	@echo "  1. Review exemptions with expiration dates"
+	@echo "  2. Validate compensating controls are still effective"
+	@echo "  3. Check if exempted resources can now comply"
+	@echo "  4. Update or remove outdated exemptions"
+	@echo ""
+
+enable-exemptions:
+	@echo "Enabling policy exemptions..."
+	@terraform apply -var="enable_exemptions=true"
+	@echo "✓ Exemptions enabled"
+
+disable-exemptions:
+	@echo "⚠️  Warning: This will remove all exemptions"
+	@read -p "Are you sure? (y/n): " confirm; \
+	if [ "$$confirm" = "y" ]; then \
+		terraform apply -var="enable_exemptions=false"; \
+		echo "✓ Exemptions disabled"; \
+	else \
+		echo "Cancelled."; \
+	fi
+
+validate:
+	@echo "Validating Terraform configuration..."
+	terraform validate
+	terraform fmt -check
+
+format:
+	@echo "Formatting Terraform files..."
+	terraform fmt -recursive
+
+# Comprehensive check
+full-check: check-compliance list-exemptions check-expiring-exemptions
+	@echo ""
+	@echo "✓ Full compliance and exemption check complete"
+
+# Generate documentation
+docs:
+	@echo "Generating policy documentation..."
+	@for policy in policies/*/; do \
+		echo "Policy: $$(basename $$policy)"; \
+	done
+
+# Export current configuration
+export-config:
+	@echo "Exporting current policy configuration..."
+	@mkdir -p exports
+	@az policy definition list --query "[?policyType=='Custom']" > exports/policy-definitions.json
+	@az policy assignment list --resource-group testresgroup01 > exports/policy-assignments.json
+	@az policy exemption list --resource-group testresgroup01 > exports/policy-exemptions.json 2>/dev/null || true
+	@echo "✓ Configuration exported to exports/ directory"

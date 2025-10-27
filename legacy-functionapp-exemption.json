@@ -1,0 +1,23 @@
+{
+  "name": "legacy-functionapp-exemption",
+  "properties": {
+    "displayName": "Exemption for Legacy Function App",
+    "description": "Legacy function app cannot support IP restrictions due to third-party integrations. Compensating controls: WAF enabled, monitoring alerts configured, quarterly security review scheduled.",
+    "policyAssignmentId": "/subscriptions/{subscription-id}/resourceGroups/testresgroup01/providers/Microsoft.Authorization/policyAssignments/test-functionapp-ip-restrictions",
+    "exemptionCategory": "Mitigated",
+    "expiresOn": "2026-03-31T23:59:59Z",
+    "scopeType": "resource",
+    "scopeId": "/subscriptions/{subscription-id}/resourceGroups/testresgroup01/providers/Microsoft.Web/sites/legacy-function-app",
+    "metadata": {
+      "requestedBy": "Platform Team",
+      "approvedBy": "Security Team",
+      "ticketNumber": "SEC-12345",
+      "reviewDate": "2025-12-31",
+      "compensatingControls": [
+        "Azure WAF enabled",
+        "Security monitoring alerts configured",
+        "VNet integration planned for Q2 2026"
+      ]
+    }
+  }
+}

@@ -1,0 +1,19 @@
+{
+  "name": "marketplace-resource-exemption",
+  "properties": {
+    "displayName": "Exemption for Azure Marketplace Resources",
+    "description": "Resources created by Azure Marketplace solutions cannot have custom tags applied automatically. These resources are managed by third-party solutions.",
+    "policyAssignmentId": "/subscriptions/{subscription-id}/resourceGroups/testresgroup01/providers/Microsoft.Authorization/policyAssignments/test-require-environment-tag",
+    "exemptionCategory": "Waiver",
+    "expiresOn": null,
+    "scopeType": "resource_group",
+    "scopeId": "/subscriptions/{subscription-id}/resourceGroups/testresgroup01",
+    "metadata": {
+      "requestedBy": "Operations Team",
+      "approvedBy": "Cloud Architect",
+      "ticketNumber": "OPS-11111",
+      "reason": "Marketplace managed resources",
+      "permanent": true
+    }
+  }
+}
